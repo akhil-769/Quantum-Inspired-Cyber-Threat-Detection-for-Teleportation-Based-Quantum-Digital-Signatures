@@ -5,6 +5,7 @@ from scipy.stats import binom
 
 from qsecure import config
 from qsecure.channel import BASIS_Z
+from qsecure.forensics import DETERMINISTIC_LABELS, label, label_abort
 
 
 def design_thresholds(e_max=config.E_MAX, e_forge=config.E_FORGE):
@@ -35,7 +36,7 @@ def abort_verdict(session):
     return _verdict("ABORT", "BellGuard", session.abort_reason,
                     error_rate=max(b.get("e_bell", 0.0), b.get("e_decoy", 0.0)),
                     e_Z=b.get("e_decoy_Z", 0.0), e_X=b.get("e_decoy_X", 0.0),
-                    p_value=0.0, risk=100.0)
+                    p_value=0.0, risk=100.0, forensic_label=label_abort(b) if b else "")
 
 
 def p_value_risk(k, N, e_max):
@@ -47,7 +48,8 @@ def p_value_risk(k, N, e_max):
 
 
 def verify(recipient, sig, sessions, ledger, role="accept", e_max=config.E_MAX):
-    det = lambda reason: _verdict("REJECT", "Deterministic", reason, risk=100.0)
+    det = lambda reason: _verdict("REJECT", "Deterministic", reason, risk=100.0,
+                                  forensic_label=DETERMINISTIC_LABELS[reason])
     session = sessions.get(sig.sid)
     if session is None:
         return det("Unknown session")
@@ -76,9 +78,12 @@ def verify(recipient, sig, sessions, ledger, role="accept", e_max=config.E_MAX):
                  p_value=p_value, risk=risk)
 
     if e_max == 0 and k > 0:
-        return _verdict("REJECT", "Deterministic", "Deterministic eigenstate violation",
-                        threshold=threshold, **stats)
-    if error_rate <= threshold:
+        reason = "Deterministic eigenstate violation"
+        return _verdict("REJECT", "Deterministic", reason, threshold=threshold,
+                        forensic_label=DETERMINISTIC_LABELS[reason], **stats)
+    passed = error_rate <= threshold
+    stats["forensic_label"] = label(e_Z, e_X, n_z, n_x, error_rate, passed)
+    if passed:
         ledger.mark(recipient, sig.sid)
         return _verdict("ACCEPT", "Statistical", "Error rate within threshold",
                         threshold=threshold, **stats)
