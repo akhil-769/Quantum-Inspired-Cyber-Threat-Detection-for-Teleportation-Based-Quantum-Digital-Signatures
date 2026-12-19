@@ -58,3 +58,9 @@ def test_channel_attacks_abort(attack):
     s = distribute("Alice", {"Bob": ChannelModel(depol=config.DEPOL, **attack),
                              "Charlie": ChannelModel(depol=config.DEPOL)}, config.L, rng)
     assert s.aborted
+
+
+def test_qiskit_validation_all_passed():
+    from qsecure.circuit import validate_all
+    res = validate_all()
+    assert len(res["rows"]) == 32 and res["all_passed"]
