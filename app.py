@@ -1,4 +1,5 @@
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import altair as alt
@@ -7,6 +8,9 @@ import streamlit as st
 
 from qsecure import config
 from qsecure.attacks import SCENARIOS, run_once
+from qsecure.bounds import (complexity, false_reject_bound, forgery_bound, forgery_insight,
+                            required_L, required_N, tradeoff_curve, transfer_bound)
+from qsecure.circuit import circuit_diagram, validate_all
 from qsecure.detector import design_thresholds
 from qsecure.harness import run_all
 
@@ -32,6 +36,36 @@ COLOURS = {"ACCEPT": "#1b9e3a", "REJECT": "#d62728", "ABORT": "#ff8c00"}
 @st.cache_data
 def cached_run_all(trials, L, depol, seed):
     return pd.DataFrame(run_all(trials, L, depol, seed))
+
+
+@st.cache_resource
+def qiskit_worker():
+    # Qiskit's Rust core segfaults when used from a second Streamlit script thread,
+    # so every Qiskit call runs on this one long-lived thread.
+    return ThreadPoolExecutor(max_workers=1)
+
+
+@st.cache_data
+def cached_validate_all():
+    return qiskit_worker().submit(validate_all).result()
+
+
+@st.cache_data
+def cached_circuit_diagram():
+    return qiskit_worker().submit(circuit_diagram).result()
+
+
+@st.cache_data
+def cached_tradeoff(N, e_h, e_f):
+    return tradeoff_curve(N, e_h, e_f)
+
+
+def log_chart(df, x, y, colour=None, x_title=None, y_title=None):
+    enc = dict(x=alt.X(f"{x}:Q", title=x_title or x),
+               y=alt.Y(f"{y}:Q", title=y_title or y, scale=alt.Scale(type="log")))
+    if colour:
+        enc["color"] = alt.Color(f"{colour}:N", title=None)
+    return alt.Chart(df).mark_line().encode(**enc, tooltip=list(df.columns))
 
 
 def badge(decision):
@@ -122,3 +156,75 @@ with tabs[2]:
             st.altair_chart(chart, width="stretch")
     except Exception as e:
         st.error(f"Attack harness failed: {e}")
+
+with tabs[3]:
+    try:
+        s_a, s_v = design_thresholds(e_max)
+        c = st.columns(2)
+        eps = c[0].select_slider("Target failure probability eps",
+                                 options=[10.0 ** -k for k in range(3, 16)], value=1e-9,
+                                 format_func=lambda v: f"1e-{round(-math.log10(v))}")
+        N_sel = c[1].slider("Matched positions N", 100, 10000, config.L // 2, step=100)
+        req_L, overhead = required_L(eps, e_max)
+        m = st.columns(4)
+        m[0].metric("s_a (Bob)", f"{s_a:.3f}")
+        m[1].metric("s_v (Charlie)", f"{s_v:.3f}")
+        m[2].metric("Required N", required_N(eps, (config.E_FORGE - e_max) / 3))
+        m[3].metric(f"Required L for eps={eps:.0e}", req_L, help=f"plus {overhead} test qubits per recipient")
+
+        Ns = pd.Series(range(100, 10001, 100), name="N")
+        bounds = pd.concat([
+            pd.DataFrame(dict(N=Ns, bound=false_reject_bound(Ns, s_a, e_max), kind="False rejection")),
+            pd.DataFrame(dict(N=Ns, bound=forgery_bound(Ns, s_v, config.E_FORGE), kind="Forgery acceptance")),
+            pd.DataFrame(dict(N=Ns, bound=transfer_bound(Ns, s_a, s_v), kind="Transfer failure"))])
+        bounds = bounds[bounds.bound > 0]
+        rule = alt.Chart(pd.DataFrame(dict(eps=[eps]))).mark_rule(strokeDash=[4, 4]).encode(y="eps:Q")
+        st.markdown("#### Hoeffding bounds vs N")
+        lines = log_chart(bounds, "N", "bound", "kind", y_title="Probability (log)").encode(
+            strokeDash=alt.StrokeDash("kind:N", title=None))
+        st.altair_chart(lines + rule, width="stretch")
+        st.caption("s_a and s_v split the gap between e_max and the 25% forgery floor into thirds, so all three "
+                   "margins are equal and the three curves coincide. The dashed line is the target eps.")
+
+        st.markdown(f"#### Exact binomial trade-off at N = {N_sel} (sweeping the threshold s)")
+        curve = cached_tradeoff(N_sel, 2 * depol / 3, config.E_FORGE)
+        curve = curve.assign(honest_reject=1 - curve.honest_accept)
+        curve = curve[(curve.forge_accept > 0) & (curve.honest_reject > 0)]
+        trade = alt.Chart(curve).mark_line(point=True).encode(
+            x=alt.X("honest_reject:Q", title="Honest rejection = 1 - honest acceptance (log)",
+                    scale=alt.Scale(type="log")),
+            y=alt.Y("forge_accept:Q", title="Forgery acceptance (log)", scale=alt.Scale(type="log")),
+            tooltip=["s", "honest_accept", "forge_accept"])
+        st.altair_chart(trade, width="stretch")
+        st.caption("Each point is one threshold s. Bottom-left is better: valid signatures pass and "
+                   "25% insider forgeries fail. Honest noise is 2p/3 from the sidebar.")
+        st.markdown("#### Complexity")
+        st.json(complexity(L, config.T_BELL, config.D_DECOY))
+        st.info(forgery_insight())
+    except Exception as e:
+        st.error(f"Security bounds failed: {e}")
+
+with tabs[4]:
+    try:
+        res = cached_validate_all()
+        n_pass = sum(r["passed"] for r in res["rows"])
+        colour = "#1b9e3a" if res["all_passed"] else "#d62728"
+        st.markdown(f"<span style='background:{colour};color:white;padding:6px 16px;border-radius:6px;"
+                    f"font-weight:700'>{n_pass}/{len(res['rows'])} PASSED</span>", unsafe_allow_html=True)
+        st.markdown("Teleportation circuit with deferred measurement (state |+>, no Pauli error, X-basis readout):")
+        st.code(cached_circuit_diagram(), language="text")
+        st.dataframe(pd.DataFrame(res["rows"]), hide_index=True)
+    except Exception as e:
+        st.error(f"Circuit validation failed: {e}")
+
+with tabs[5]:
+    try:
+        events = pd.DataFrame(st.session_state.events)
+        if events.empty:
+            st.caption("No verdicts yet. Run a scenario in the Live Protocol tab.")
+        else:
+            st.dataframe(events, hide_index=True)
+            st.download_button("Download CSV", events.to_csv(index=False), "qsecure_events.csv", "text/csv")
+        st.button("Clear log", on_click=lambda: st.session_state.update(events=[]))
+    except Exception as e:
+        st.error(f"Event log failed: {e}")

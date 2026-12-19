@@ -11,7 +11,8 @@ def _setup(sender, channels, L, rng, sessions, log):
     sessions[s.sid] = s
     for rcpt, b in s.bell.items():
         log.append(f"BellGuard {rcpt} ({sender} session {s.sid}): e_bell {b['e_bell']:.1%}, "
-                   f"decoy {b['e_decoy']:.1%} {'PASS' if b['passed'] else 'ABORT'}")
+                   f"decoy {b['e_decoy']:.1%} (Z {b['e_decoy_Z']:.1%} / X {b['e_decoy_X']:.1%}) "
+                   f"{'PASS' if b['passed'] else 'ABORT'}")
     if s.aborted:
         log.append(f"Session {s.sid} aborted: {s.abort_reason}")
     return s
