@@ -5,7 +5,11 @@ It detects forgery, impersonation, replay and channel tampering, and its securit
 
 **Live demo:** _<add Streamlit Community Cloud URL here>_
 
-Hackathon problem CH-37.
+Hackathon problem CH-37, built by **Team Nova** (GITAM University) in an 8-hour hackathon.
+
+| Role | Name | Registration no. |
+|---|---|---|
+| Team leader | Devulapalli Vasudeva Sai Akhil | 2025335871 |
 
 ## The problem
 
@@ -137,6 +141,13 @@ measurement, X/Z corrections) and compares Qiskit `Statevector` probabilities wi
 - Symmetrization (recipients exchange part of their records) for non-repudiation.
 - More realistic noise, such as amplitude damping and loss.
 - Sequential testing to stop verification early when the evidence is overwhelming.
+
+## Documentation
+
+- [`docs/Q-Secure_Code_Guide.pdf`](docs/Q-Secure_Code_Guide.pdf): every file and every line of code explained, how to use the
+  repository, the physics in plain words, a function index and likely judge questions.
+- [`docs/slides_outline.md`](docs/slides_outline.md): slide text and speaker notes for the presentation.
+- The test suite (`pytest -q`) covers the channel, detector, forensics labels, Qiskit validation and the security bounds.
 
 ## AI tools used
 
