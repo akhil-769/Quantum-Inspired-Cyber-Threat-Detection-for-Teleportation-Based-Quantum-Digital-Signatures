@@ -1,1 +1,7 @@
-__pycache__/ and .venv/
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.streamlit/secrets.toml
+.DS_Store
