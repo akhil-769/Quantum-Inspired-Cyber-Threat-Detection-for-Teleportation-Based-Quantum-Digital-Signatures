@@ -142,6 +142,38 @@ def message_tamper(L, depol, rng):
     return verdicts, log
 
 
+def _channel_attack(bob_channel, charlie_channel, L, rng):
+    verdicts, log, sessions, ledger = [], [], {}, Ledger()
+    s = _setup("Alice", {"Bob": bob_channel, "Charlie": charlie_channel}, L, rng, sessions, log)
+    if s.aborted:
+        return [abort_verdict(s)], log
+    sig = sign(s, 1)
+    log.append("Alice signs m=1")
+    _check("Bob", sig, sessions, ledger, "accept", log, verdicts)
+    return verdicts, log
+
+
+def intercept_resend(L, depol, rng):
+    return _channel_attack(ChannelModel(depol=depol, intercept=1.0), ChannelModel(depol=depol), L, rng)
+
+
+def entanglement_hijack(L, depol, rng):
+    return _channel_attack(ChannelModel(depol=depol, hijack=1.0), ChannelModel(depol=depol), L, rng)
+
+
+def classical_tamper_x(L, depol, rng):
+    return _channel_attack(ChannelModel(depol=depol, tamper_x=1.0), ChannelModel(depol=depol), L, rng)
+
+
+def classical_tamper_z(L, depol, rng):
+    return _channel_attack(ChannelModel(depol=depol, tamper_z=1.0), ChannelModel(depol=depol), L, rng)
+
+
+def heavy_noise(L, depol, rng):
+    ch = ChannelModel(depol=0.15)
+    return _channel_attack(ch, ch, L, rng)
+
+
 SCENARIOS = {
     "honest": (honest, "ACCEPT, ACCEPT", "Alice signs, Bob accepts, forwards, Charlie verifies"),
     "outsider_forgery": (outsider_forgery, "REJECT (~50%)", "Eve guesses a key with no quantum data"),
@@ -151,6 +183,11 @@ SCENARIOS = {
     "replay_same": (replay_same, "ACCEPT, REJECT (D5)", "An accepted signature is sent again"),
     "replay_cross": (replay_cross, "ACCEPT, REJECT (~50%)", "Session 1 signature re-sent under session 2"),
     "message_tamper": (message_tamper, "REJECT (~50%)", "Message bit flipped, key unchanged"),
+    "intercept_resend": (intercept_resend, "ABORT", "Eve measures every Bell half sent to Bob"),
+    "entanglement_hijack": (entanglement_hijack, "ABORT", "Eve swaps Bob's Bell halves for her own"),
+    "classical_tamper_x": (classical_tamper_x, "ABORT (decoys)", "Eve flips correction bit m2 to Bob"),
+    "classical_tamper_z": (classical_tamper_z, "ABORT (decoys)", "Eve flips correction bit m1 to Bob"),
+    "heavy_noise": (heavy_noise, "ABORT", "Channel depolarisation 0.15"),
 }
 
 
