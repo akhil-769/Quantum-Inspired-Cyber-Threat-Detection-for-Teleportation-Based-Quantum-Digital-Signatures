@@ -1,0 +1,1 @@
+numpy, scipy, pandas, qiskit, streamlit and pytest, one per line
