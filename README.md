@@ -67,6 +67,7 @@ Charlie: D1-D5 deterministic checks ──> error rate on matched bases <= s_v ?
 | `qsecure/circuit.py` | Qiskit 3-qubit teleportation circuit that validates the fast Pauli-frame engine |
 | `qsecure/bounds.py` | Hoeffding and exact binomial security bounds, required key length, complexity |
 | `app.py` | Streamlit dashboard (6 tabs) |
+| `prototype/index.html` | Q-Day Attack Theatre: animated browser prototype (classic RSA vs Q-Secure) |
 
 ## Run locally
 
@@ -141,6 +142,21 @@ measurement, X/Z corrections) and compares Qiskit `Statevector` probabilities wi
 - Symmetrization (recipients exchange part of their records) for non-repudiation.
 - More realistic noise, such as amplitude damping and loss.
 - Sequential testing to stop verification early when the evidence is overwhelming.
+
+## Prototype: Q-Day Attack Theatre
+
+[`prototype/index.html`](prototype/index.html) is a single-file animated story that runs in any browser, offline, with no install.
+Download it and double-click to open it.
+
+- **Classic Trust (RSA)** mode: Alice signs a payment order with RSA. On Q-Day, Eve factors the (toy) key live, rebuilds the
+  private key, and a forged Rs 50,00,000 order is accepted. It also shows "harvest now, decrypt later".
+- **Q-Secure (Quantum)** mode: entangled pairs, the BellGuard check, teleportation and checking against notes. Then six attacks
+  (interception, Shor, guessing, insider forgery, replay, correction-bit tampering) are all blocked.
+- Controls: Play/Pause, Next Step, Reset, speed, and Simple or Technical captions. Keys: Space, the right arrow, R, 1 and 2.
+- A verdict table compares both modes. Self-tests run on load (see the browser console).
+
+The prototype uses its own seeded JavaScript copy of the Pauli-frame simulator, so its numbers are illustrative. The Python package
+and its tests are the reference implementation.
 
 ## Documentation
 
